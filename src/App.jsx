@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 
 /**
- * Direct Gemini 2.5 Flash API Call Utility with Exponential Backoff
+ * Direct Gemini API Call Utility with Exponential Backoff
  */
 const callGeminiAPI = async (prompt, systemInstruction = "", imageBase64 = null, customApiKey = "") => {
   const apiKey = customApiKey || localStorage.getItem('guru_gemini_key') || "";
@@ -62,7 +62,8 @@ const callGeminiAPI = async (prompt, systemInstruction = "", imageBase64 = null,
     throw new Error("NO_API_KEY");
   }
 
-  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  // Updated to the official free tier gemini-3-flash-preview model
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
   const parts = [];
   if (prompt) parts.push({ text: prompt });
@@ -695,7 +696,7 @@ Your role:
 
             <div className="space-y-3">
               <p className="text-xs text-slate-600 leading-relaxed">
-                GuruAI uses Google’s free tier Gemini 2.5 Flash model. You can get your key instantly from Google AI Studio at zero cost.
+                GuruAI uses Google’s free tier Gemini 3 Flash model (`gemini-3-flash-preview`). You can get your key instantly from Google AI Studio at zero cost.
               </p>
 
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-start space-x-2.5 text-xs text-amber-900">
