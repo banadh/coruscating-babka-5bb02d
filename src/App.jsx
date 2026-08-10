@@ -49,11 +49,17 @@ import {
   RotateCw,
   Eye,
   Plus,
-  Trash2
+  Trash2,
+  Map,
+  Palette,
+  Gamepad2,
+  Compass,
+  Clock
 } from 'lucide-react';
 
 /**
  * Direct Gemini API Call Utility with Exponential Backoff
+ * Uses gemini-3-flash-preview model for free-tier compatibility
  */
 const callGeminiAPI = async (prompt, systemInstruction = "", imageBase64 = null, customApiKey = "") => {
   const apiKey = customApiKey || localStorage.getItem('guru_gemini_key') || "";
@@ -62,7 +68,6 @@ const callGeminiAPI = async (prompt, systemInstruction = "", imageBase64 = null,
     throw new Error("NO_API_KEY");
   }
 
-  // Updated to the official free tier gemini-3-flash-preview model
   const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
   const parts = [];
@@ -93,7 +98,7 @@ const callGeminiAPI = async (prompt, systemInstruction = "", imageBase64 = null,
       });
 
       if (response.status === 429) {
-        throw new Error("Rate limit reached on Free Tier. Retrying in a moment...");
+        throw new Error("Rate limit reached on Free Tier. Retrying shortly...");
       }
 
       if (!response.ok) {
@@ -136,77 +141,169 @@ const GRADE_CATEGORIES = [
   }
 ];
 
+const SUBJECT_STYLE_DNA = {
+  'Primary': {
+    colors: 'Bright, energetic primary colors (blues, greens, warm yellows)',
+    typography: 'Large, clean sans-serif / primary handwriting fonts',
+    iconography: 'Friendly cartoon vectors; local AP contexts (Rythu Bazar, village fields, native flora/fauna)',
+    accent: 'emerald'
+  },
+  'Telugu': {
+    colors: 'Deep, mature tones inspired by Lepakshi murals or Kondapalli aesthetics',
+    typography: 'High-resolution, elegant Telugu script',
+    iconography: 'Historical Andhra architectural and natural backdrops',
+    accent: 'amber'
+  },
+  'English': {
+    colors: 'Crisp, modern executive colors (navy blue, teal, sharp grey)',
+    typography: 'Clean modern sans-serif',
+    iconography: 'Infographic wireframes for discourses (Letters, Notices, Essays)',
+    accent: 'indigo'
+  },
+  'Hindi': {
+    colors: 'Warm, culturally expressive tones (terracotta orange, warm ochre, soft cream)',
+    typography: 'Bold Devanagari typography',
+    iconography: 'Pan-Indian heritage and narrative backgrounds',
+    accent: 'orange'
+  },
+  'Mathematics': {
+    colors: 'High-contrast grid palette (blueprint blue, dark charcoal, neon green accents)',
+    typography: 'Precise LaTeX styling & technical sans-serif',
+    iconography: 'Technical vector blueprint style; coordinate plots and geometric diagrams',
+    accent: 'blue'
+  },
+  'Physical Science': {
+    colors: 'Stark white background with electric blue and crimson accents',
+    typography: 'Objective technical typography',
+    iconography: 'Laboratory schematic style; vector outlines for ray paths, circuits, and chemical flows',
+    accent: 'cyan'
+  },
+  'Biological Science': {
+    colors: 'Vibrant leaf greens, cellular pinks, deep crimson/blue vascular details',
+    typography: 'Clean anatomical callout labels',
+    iconography: 'Organic medical-illustration style; cellular sketches with non-overlapping callouts',
+    accent: 'teal'
+  },
+  'Social Studies': {
+    colors: 'Rich, subdued tones (subdued gold, vintage map tan, political blue)',
+    typography: 'Authoritative editorial serif & sans-serif',
+    iconography: 'Accurate geographical maps, demographic charts, and historical timelines',
+    accent: 'yellow'
+  }
+};
+
+const getSubjectDNA = (subjectName) => {
+  if (subjectName.includes('Telugu')) return SUBJECT_STYLE_DNA['Telugu'];
+  if (subjectName.includes('Hindi')) return SUBJECT_STYLE_DNA['Hindi'];
+  if (subjectName.includes('English')) return SUBJECT_STYLE_DNA['English'];
+  if (subjectName.includes('Math')) return SUBJECT_STYLE_DNA['Mathematics'];
+  if (subjectName.includes('Physical') || subjectName.includes('Physics') || subjectName.includes('Chem')) return SUBJECT_STYLE_DNA['Physical Science'];
+  if (subjectName.includes('Bio') || subjectName.includes('Botany') || subjectName.includes('EVS')) return SUBJECT_STYLE_DNA['Biological Science'];
+  if (subjectName.includes('Social') || subjectName.includes('History') || subjectName.includes('Pol') || subjectName.includes('Econ')) return SUBJECT_STYLE_DNA['Social Studies'];
+  return SUBJECT_STYLE_DNA['Primary'];
+};
+
 const getAvailableSubjects = (selectedGrade) => {
   const category = GRADE_CATEGORIES.find(cat => cat.grades.includes(selectedGrade));
   return category ? category.subjects : ['General Science', 'Mathematics', 'Social Studies', 'English'];
 };
 
 const INITIAL_ENGINE_DATA = {
-  lesson: {
-    objectives: [
-      "Define key processes, terminology, and biological significance of the topic.",
-      "Understand relevant chemical equations or physical principles.",
-      "Apply concepts to AP SCERT textbook exercises and daily life applications."
+  blueprint: {
+    academicStandards: [
+      "Conceptual Understanding (AS1): Define and explain core topic principles per SCERT syllabus.",
+      "Asking Questions & Making Hypothesis (AS2): Formulate inquiry questions for AP classroom experiments.",
+      "Experimentation & Field Investigation (AS3): Perform structured lab/activity tasks using low-cost TLMs.",
+      "Information Skills (AS4): Analyze textbook tables, charts, and regional AP data.",
+      "Communication through Diagrams (AS5): Draw and label accurate schematic diagrams."
     ],
-    tlms: ["Blackboard & Colored Chalks", "Microscopic slides / Leaf samples", "DIKSHA Video QR Code Charts", "Student Activity Worksheets"],
-    phases: [
-      { phase: 'Engage (10 min)', teacher: 'Hook student attention with real-life daily examples and warm-up diagnostic questions.', student: 'Observe sample models and answer warm-up questions.' },
-      { phase: 'Explore (15 min)', teacher: 'Guide small group activities examining textbook diagrams, specimens, or experiment setups.', student: 'Collaborate in groups to record observations.' },
-      { phase: 'Explain (15 min)', teacher: 'Deliver structured concept explanation using Telugu/English bilingual key terms and board formulas.', student: 'Note down key definitions and chemical/math equations.' },
-      { phase: 'Elaborate (10 min)', teacher: 'Connect topic to real-world AP local contexts (environment, agriculture, industry).', student: 'Discuss practical applications and solve HOTS problems.' },
-      { phase: 'Evaluate (10 min)', teacher: 'Distribute quick 3-question formative assessment quiz sheet.', student: 'Complete assessment individually for instant feedback.' }
+    prerequisites: "Basic foundational knowledge from previous grade SCERT chapters.",
+    apLocalConnections: "Connecting topic to AP local contexts (Rythu Bazar, Kondapalli crafts, Krishna/Godavari basin agriculture, coastal AP weather).",
+    misconceptions: [
+      "Student confusion between light reactions and independent metabolic stages.",
+      "Common mathematical/physical unit conversion oversights."
     ],
-    remedialStrategy: "Provide slow learners with simplified Telugu-English vocabulary lists, flashcards, and peer-assisted group study."
+    conceptDependencyMap: [
+      "1. Foundational Vocabulary & Definitions",
+      "2. Primary Input/Output Relationships",
+      "3. Experimental Proof & Qualitative Analysis",
+      "4. Real-world AP Environmental / Mathematical Modeling"
+    ],
+    hotsFocus: "Applying core concepts to solve non-routine analytical problems and critical evaluation."
+  },
+  lessonScript: {
+    periodTitle: "45-Minute Period Execution Script: Photosynthesis & Plant Nutrition",
+    schedule: [
+      { phase: "Warm-Up (5 min)", goal: "Hook attention", script: "Teacher: 'Good morning class! Look at this potted leaf in sunlight vs this shadowed plant. Why is one vibrant green?'" },
+      { phase: "Core Instruction (15 min)", goal: "Concept delivery", script: "Teacher writes the balanced formula on the board while pointing out Chlorophyll and Stomata on the wall chart." },
+      { phase: "Guided Practice (15 min)", goal: "Group activity", script: "Students collaborate in groups of 4 to examine microscopic leaf cross-sections and label guard cells." },
+      { phase: "Exit Check (5 min)", goal: "Diagnostic check", script: "Teacher distributes 3-question slip to verify mastery before class conclusion." }
+    ],
+    boardWorkLayout: "Left: Key Terms | Center: Main Formula & Labeled Diagram | Right: 3 Exit Questions",
+    guidedQuestions: [
+      "What happens to the rate of gas exchange when stomata guard cells close?",
+      "Why is Iodine solution used specifically for starch detection?"
+    ],
+    transitionCues: "Teacher uses chime signal to move from group exploration to board explanation."
+  },
+  mindmaps: {
+    teacherMap: {
+      title: "1. Teacher's Bird's-Eye Execution Map (45 Min)",
+      nodes: ["Warm-Up (5 min): Real-life Hook", "Instruction (15 min): Core Formula", "Guided Practice (15 min): Lab/Worksheet", "Exit Check (5 min): Quick 3-Q Assessment"]
+    },
+    studentMap: {
+      title: "2. Student Quick Exam Revision Map",
+      nodes: ["Inputs: Sunlight, Water, CO2, Chlorophyll", "Process: Light Absorption in Chloroplasts", "Outputs: Glucose & Oxygen", "Test: Iodine Starch Indicator"]
+    },
+    relationshipMap: {
+      title: "3. Formula / Rule / Relationship Map",
+      nodes: ["6CO2 + 6H2O + Light ---> C6H12O6 + 6O2", "Stomata Open <===> Transpiration & CO2 Intake", "Chlorophyll <===> Photochemical Energy Conversion"]
+    }
   },
   worksheet: {
-    sectionA: [
-      { id: 1, question: "Define the primary terms associated with the active topic.", space: "Short text input" },
-      { id: 2, question: "State True or False: This process occurs in living cells during daytime.", space: "True / False" },
-      { id: 3, question: "Fill in the missing blank: The primary energy input required is ___________.", space: "One word" }
+    level1: [
+      { id: 1, question: "Identify the green pigment present in leaf chloroplasts.", answer: "Chlorophyll" },
+      { id: 2, question: "Fill in the blank: Stomata are surrounded by specialized ________ cells.", answer: "Guard" },
+      { id: 3, question: "State True or False: Oxygen is consumed during photosynthesis.", answer: "False (It is produced)" }
     ],
-    sectionB: [
-      { id: 4, question: "Draw a neat labeled diagram illustrating the main process.", space: "Drawing Box" },
-      { id: 5, question: "Explain the step-by-step mechanism in 3-4 sentences according to your SCERT textbook.", space: "Lines provided" }
+    level2: [
+      { id: 4, question: "Explain the step-by-step procedure for testing a leaf for starch using Iodine solution.", answer: "Boil leaf in alcohol bath, rinse with water, add Iodine drops; dark blue-black color confirms starch." },
+      { id: 5, question: "Draw a neat labeled diagram illustrating the structure of a open stomata.", answer: "Refer to SCERT Textbook Fig 1.3" }
     ],
-    answerKey: "1. Key definition per textbook; 2. True; 3. Sunlight/Energy; 4. Refer to textbook Figure 1.2; 5. Step 1: Input absorption, Step 2: Reaction, Step 3: Output generation."
-  },
-  quiz: [
-    { id: 1, bloom: 'Remembering', question: 'What is the primary site of energy transformation in plant leaves?', options: ['Chloroplast', 'Mitochondria', 'Vacuole', 'Ribosome'], answer: 'Chloroplast', explanation: 'Chloroplasts contain chlorophyll which absorbs solar energy.' },
-    { id: 2, bloom: 'Understanding', question: 'In the Iodine test, a positive test for starch produces which distinct color change?', options: ['Red to Pink', 'Brown to Blue-Black', 'Yellow to Green', 'No Change'], answer: 'Brown to Blue-Black', explanation: 'Starch reacts with iodine molecules to form a characteristic dark blue-black complex.' },
-    { id: 3, bloom: 'Analyzing', question: 'Which factor directly acts as a limiting reactant during low sunlight conditions?', options: ['Temperature', 'Light Intensity', 'Soil pH', 'Nitrogen'], answer: 'Light Intensity', explanation: 'Light energy powers the photochemical reaction step.' }
-  ],
-  mindmap: {
-    root: "Photosynthesis & Plant Nutrition",
-    branches: [
-      { title: "Inputs & Requirements", nodes: ["Sunlight", "Water (H2O)", "Carbon Dioxide (CO2)", "Chlorophyll"] },
-      { title: "Key Cellular Structures", nodes: ["Leaf Mesophyll", "Stomata Guard Cells", "Chloroplast Thylakoids"] },
-      { title: "Outputs & Products", nodes: ["Glucose (C6H12O6)", "Oxygen (O2)", "Starch Storage"] }
+    level3: [
+      { id: 6, question: "HOTS Challenge: Predict what happens to plant growth if atmospheric CO2 concentration is doubled while sunlight is kept at a minimum.", answer: "Sunlight becomes the limiting reactant; rate of photosynthesis will not increase proportionally." }
     ]
   },
-  infographic: {
-    title: "Photosynthesis Key Concept Card",
-    tagline: "Essential Classroom Visual Fact Sheet (AP SCERT / NCERT)",
-    stats: [
-      { value: "90%", label: "Global Oxygen Output", note: "Produced by marine algae & green plants" },
-      { value: "5E", label: "Pedagogy Model", note: "Engage, Explore, Explain, Elaborate, Evaluate" },
-      { value: "100%", label: "SCERT Alignment", note: "Direct textbook curriculum mapping" }
+  activities: [
+    { title: "Game 1: Stomata Guard Cell Relay Race", type: "Roleplay / Racing", rules: "Students form pairs acting as Guard Cells (joining hands to close, stepping apart to open when CO2 token is passed)." },
+    { title: "Game 2: Starch Indicator Mystery Challenge", type: "Diagnostic Chase", rules: "Groups test 3 mystery solutions with Iodine drops to identify carbohydrate sources within 3 minutes." }
+  ],
+  quiz: {
+    exitCheck: [
+      { q: "What gas is released during photosynthesis?", a: "Oxygen (O2)" },
+      { q: "Which cellular organelle captures solar energy?", a: "Chloroplast" },
+      { q: "What color change indicates starch presence in Iodine test?", a: "Brown to Blue-Black" }
     ],
-    bulletPoints: [
-      "Solar energy is converted into chemical bond energy stored in glucose.",
-      "Stomata regulate transpirational water loss and atmospheric gas exchange.",
-      "Iodine solution serves as standard indicator for starch production test."
+    mcqs: [
+      { id: 1, bloom: "Remembering", question: "Which reactant provides hydrogen atoms for glucose synthesis?", options: ["Carbon Dioxide", "Water", "Nitrogen", "Soil Minerals"], answer: "Water", explanation: "Photolysis of water splits H2O into oxygen and hydrogen ions." },
+      { id: 2, bloom: "Analyzing", question: "In low light intensity, which factor becomes the primary limiting factor?", options: ["Temperature", "Light Intensity", "Soil pH", "Chlorophyll density"], answer: "Light Intensity", explanation: "Light energy powers the initial photochemical reaction phase." }
     ]
   },
   flashcards: [
-    { id: 1, term: "Chlorophyll", def: "The green pigment in chloroplasts that captures solar radiation for photochemical synthesis.", status: "learning" },
-    { id: 2, term: "Stomata", def: "Microscopic leaf pores bounded by guard cells that regulate transpiration and gas diffusion.", status: "learning" },
-    { id: 3, term: "Autotroph", def: "An organism capable of synthesizing organic food compounds from simple inorganic substances.", status: "learning" },
-    { id: 4, term: "Thylakoid", def: "Membrane-bound sacs inside chloroplasts where light-dependent reactions occur.", status: "learning" }
+    { id: 1, term: "Chlorophyll", def: "Green pigment in chloroplasts that captures solar radiation for photosynthesis.", status: "learning" },
+    { id: 2, term: "Stomata", def: "Microscopic leaf pores bounded by guard cells regulating transpiration and gas exchange.", status: "learning" },
+    { id: 3, term: "Autotroph", def: "An organism capable of synthesizing organic food compounds from inorganic raw materials.", status: "learning" },
+    { id: 4, term: "Thylakoid", def: "Membrane sacs inside chloroplasts where light-dependent reactions occur.", status: "learning" },
+    { id: 5, term: "Iodine Test", def: "Diagnostic test where starch turns dark blue-black upon Iodine application.", status: "learning" }
   ],
   ppt: [
-    { num: 1, title: "Introduction & Scope", bullets: ["Overview of the active topic", "Biological and physical significance", "Historical background in SCERT curriculum"], notes: "Hook students with daily life examples before diving into formulas." },
-    { num: 2, title: "Core Mechanisms & Equations", bullets: ["Step-by-step reaction process", "Balanced chemical or mathematical formula", "Role of key catalysts and inputs"], notes: "Draw the formula on the blackboard while showing this slide." },
-    { num: 3, title: "Classroom Activity & Experiment", bullets: ["Materials required (TLM list)", "Experimental setup procedure", "Key safety precautions"], notes: "Demonstrate the Iodine starch test or model in class." }
+    { num: 1, title: "Unit Introduction & AP Context", bullets: ["Overview of the active topic", "Biological & physical significance", "Local AP agricultural/environmental connection"], notes: "Hook students with daily life examples from AP coastal fields." },
+    { num: 2, title: "Core Equation & Mechanisms", bullets: ["Balanced chemical/mathematical reaction", "Role of catalysts and raw inputs", "Key diagram schematic"], notes: "Draw the equation on the board while presenting this slide." },
+    { num: 3, title: "Lab Demonstration & Activity", bullets: ["Materials required (Low-cost TLM list)", "Experimental setup procedure", "Key safety precautions"], notes: "Demonstrate the Iodine starch test in class." }
+  ],
+  imagePrompts: [
+    { title: "Infographic Visual Poster", prompt: "High-resolution classroom infographic poster illustrating Photosynthesis. Organic medical-illustration style, vibrant leaf greens, cellular pinks, deep crimson and blue vascular details. Clean anatomical sketches with crisp non-overlapping callout labels. Set against Andhra Pradesh agricultural countryside backdrop." },
+    { title: "Schematic Diagram Prompt", prompt: "Scientific vector blueprint diagram showing leaf cross-section and stomata guard cells. Technical blueprint style with high-contrast blue grid, neon green highlights, precise LaTeX labels, stark white background." }
   ],
   diksha: [
     { title: "AP SCERT e-Textbook Chapter PDF", code: "AP_SCERT_CH01", type: "PDF Chapter", link: "https://diksha.gov.in" },
@@ -216,7 +313,6 @@ const INITIAL_ENGINE_DATA = {
 };
 
 export default function App() {
-  // Navigation & Form State
   const [activeTab, setActiveTab] = useState('dashboard');
   const [grade, setGrade] = useState('Class 7');
   const [subject, setSubject] = useState('General Science');
@@ -234,7 +330,7 @@ export default function App() {
   const [isAnalyzingFile, setIsAnalyzingFile] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
 
-  // Live Generated Content Store
+  // Live Generated Engine Data Store
   const [engineData, setEngineData] = useState(INITIAL_ENGINE_DATA);
   const [generatingEngines, setGeneratingEngines] = useState({ all: false });
 
@@ -242,7 +338,7 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState([
     {
       sender: 'ai',
-      text: 'Namaste Smt. Lakshmi Devi! I am your AI Teaching System Copilot aligned with AP SCERT & NCERT frameworks. How can I assist you with your 5E lesson plan, differentiated worksheets, or classroom strategies today?'
+      text: 'Namaste Smt. Lakshmi Devi! I am your AI Teaching System Copilot built on the "Master Prompt Engineering Kit & Execution Blueprint" for AP SCERT & NCERT schools. Select any quick prompt below or ask me to generate custom period plans, 3-tier worksheets, and visual style guidelines.'
     }
   ]);
   const [chatInput, setChatInput] = useState('');
@@ -290,13 +386,13 @@ export default function App() {
 
       try {
         if (file.type.startsWith('image/')) {
-          const systemInstruction = "You are an expert AP SCERT / NCERT textbook analyzer. Perform OCR and extract the key concepts, formulas, definitions, diagram labels, and exercise questions from the uploaded image. Provide a clean, grounded summary.";
-          const prompt = "Extract and summarize all educational content from this textbook page image so it can be used for grounded lesson plan and worksheet generation without hallucination.";
+          const systemInstruction = "You are an expert AP SCERT / NCERT textbook analyzer following the Master Prompt Blueprint. Perform OCR and extract the exact definitions, formulas, diagrams, and exercise questions from the uploaded textbook image without hallucination.";
+          const prompt = "Perform detailed OCR on this uploaded SCERT textbook page. Extract all raw facts, formulas, exercise questions, and diagram labels to anchor our lesson plan and 3-tier worksheets.";
           const extracted = await callGeminiAPI(prompt, systemInstruction, { data: base64Data, mimeType: file.type }, apiKey);
           setExtractedGroundingText(extracted);
           fileObj.rawText = extracted;
         } else {
-          const text = `Extracted document content for ${file.name}: Comprehensive notes on ${topic} covering key definitions, diagrams, and SCERT chapter guidelines.`;
+          const text = `Extracted document content for ${file.name}: Detailed syllabus notes on ${topic} matching AP SCERT curriculum guidelines.`;
           setExtractedGroundingText(text);
           fileObj.rawText = text;
         }
@@ -304,8 +400,8 @@ export default function App() {
         if (err.message === "NO_API_KEY") {
           setShowKeyModal(true);
         } else {
-          console.error("Grounding analysis error:", err);
-          setExtractedGroundingText(`Grounding Active: Content anchored directly to uploaded ${file.name}.`);
+          console.error("Grounding OCR error:", err);
+          setExtractedGroundingText(`Grounding Active: Content anchored directly to uploaded file ${file.name}.`);
         }
       } finally {
         setIsAnalyzingFile(false);
@@ -325,57 +421,71 @@ export default function App() {
     setGeneratingEngines({ all: true });
 
     try {
-      const groundingContext = extractedGroundingText ? `\n\nSTRICT GROUNDING SOURCE TEXT:\n${extractedGroundingText}` : '';
-      const prompt = `Generate a complete unit bundle for Grade: ${grade}, Subject: ${subject}, Topic: "${topic}" following AP SCERT / NCERT standards.
-Format your response as valid JSON matching this schema:
+      const styleDNA = getSubjectDNA(subject);
+      const groundingContext = extractedGroundingText ? `\n\nSTRICT GROUNDING SOURCE TEXT FROM UPLOADED TEXTBOOK:\n${extractedGroundingText}` : '';
+      
+      const prompt = `Act as Master Curriculum Developer for SCERT Andhra Pradesh executing the Master Prompt Engineering Kit & Execution Blueprint.
+Target Grade: ${grade}, Subject: ${subject}, Topic: "${topic}".
+Subject Style DNA: Palette (${styleDNA.colors}), Typography (${styleDNA.typography}), Iconography (${styleDNA.iconography}).
+
+Generate a complete, structured JSON unit package with this exact schema:
 {
-  "lesson": {
-    "objectives": ["string", "string", "string"],
-    "tlms": ["string", "string", "string"],
-    "phases": [
-      {"phase": "Engage (10 min)", "teacher": "string", "student": "string"},
-      {"phase": "Explore (15 min)", "teacher": "string", "student": "string"},
-      {"phase": "Explain (15 min)", "teacher": "string", "student": "string"},
-      {"phase": "Elaborate (10 min)", "teacher": "string", "student": "string"},
-      {"phase": "Evaluate (10 min)", "teacher": "string", "student": "string"}
+  "blueprint": {
+    "academicStandards": ["string", "string", "string"],
+    "prerequisites": "string",
+    "apLocalConnections": "string",
+    "misconceptions": ["string", "string"],
+    "conceptDependencyMap": ["string", "string"],
+    "hotsFocus": "string"
+  },
+  "lessonScript": {
+    "periodTitle": "45-Minute Period Execution Script: ${topic}",
+    "schedule": [
+      {"phase": "Warm-Up (5 min)", "goal": "Hook attention", "script": "string"},
+      {"phase": "Core Instruction (15 min)", "goal": "Concept delivery", "script": "string"},
+      {"phase": "Guided Practice (15 min)", "goal": "Group activity", "script": "string"},
+      {"phase": "Exit Check (5 min)", "goal": "Diagnostic check", "script": "string"}
     ],
-    "remedialStrategy": "string"
+    "boardWorkLayout": "string",
+    "guidedQuestions": ["string", "string"],
+    "transitionCues": "string"
+  },
+  "mindmaps": {
+    "teacherMap": {"title": "1. Teacher's Bird's-Eye Execution Map (45 Min)", "nodes": ["string", "string", "string", "string"]},
+    "studentMap": {"title": "2. Student Quick Exam Revision Map", "nodes": ["string", "string", "string", "string"]},
+    "relationshipMap": {"title": "3. Formula / Rule / Relationship Map", "nodes": ["string", "string", "string"]}
   },
   "worksheet": {
-    "sectionA": [{"id": 1, "question": "string", "space": "string"}],
-    "sectionB": [{"id": 4, "question": "string", "space": "string"}],
-    "answerKey": "string"
+    "level1": [{"id": 1, "question": "string", "answer": "string"}],
+    "level2": [{"id": 4, "question": "string", "answer": "string"}],
+    "level3": [{"id": 6, "question": "string", "answer": "string"}]
   },
-  "quiz": [
-    {"id": 1, "bloom": "Remembering", "question": "string", "options": ["A", "B", "C", "D"], "answer": "A", "explanation": "string"}
+  "activities": [
+    {"title": "string", "type": "string", "rules": "string"},
+    {"title": "string", "type": "string", "rules": "string"}
   ],
-  "mindmap": {
-    "root": "${topic}",
-    "branches": [
-      {"title": "Core Concepts", "nodes": ["string", "string"]},
-      {"title": "Key Processes", "nodes": ["string", "string"]},
-      {"title": "Applications", "nodes": ["string", "string"]}
+  "quiz": {
+    "exitCheck": [{"q": "string", "a": "string"}, {"q": "string", "a": "string"}, {"q": "string", "a": "string"}],
+    "mcqs": [
+      {"id": 1, "bloom": "Remembering", "question": "string", "options": ["A", "B", "C", "D"], "answer": "A", "explanation": "string"}
     ]
-  },
-  "infographic": {
-    "title": "string",
-    "tagline": "string",
-    "stats": [{"value": "string", "label": "string", "note": "string"}],
-    "bulletPoints": ["string", "string", "string"]
   },
   "flashcards": [
     {"id": 1, "term": "string", "def": "string", "status": "learning"}
   ],
   "ppt": [
     {"num": 1, "title": "string", "bullets": ["string", "string"], "notes": "string"}
+  ],
+  "imagePrompts": [
+    {"title": "Infographic Visual Poster", "prompt": "string"},
+    {"title": "Schematic Diagram Prompt", "prompt": "string"}
   ]
 }
 ${groundingContext}`;
 
-      const systemInstruction = "You are GuruAI, an expert SCERT/NCERT curriculum generator. Return strictly valid JSON containing customized unit assets.";
+      const systemInstruction = "You are GuruAI, executing the AP SCERT Master Prompt Engineering Kit & Execution Blueprint. Output strictly valid JSON matching the exact schema requested.";
       const rawResponse = await callGeminiAPI(prompt, systemInstruction, null, apiKey);
       
-      // Clean JSON string if enclosed in markdown code fence
       const cleanJson = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();
       const parsedData = JSON.parse(cleanJson);
 
@@ -399,24 +509,31 @@ ${groundingContext}`;
     }
   };
 
-  const handleSendChatMessage = async () => {
-    if (!chatInput.trim()) return;
+  const handleSendChatMessage = async (customPrompt = null) => {
+    const textToSend = customPrompt || chatInput;
+    if (!textToSend.trim()) return;
 
-    const userMessage = chatInput;
-    setChatMessages(prev => [...prev, { sender: 'user', text: userMessage }]);
-    setChatInput('');
+    setChatMessages(prev => [...prev, { sender: 'user', text: textToSend }]);
+    if (!customPrompt) setChatInput('');
     setIsChatLoading(true);
 
     try {
-      const groundingContext = extractedGroundingText ? `\n\n[UPLOADED GROUNDING TEXTBOOK CONTENT]:\n${extractedGroundingText}` : '';
-      const systemInstruction = `You are GuruAI, an elite AI Teaching Assistant built on the "AI Teaching System: A Comprehensive Blueprint" for Andhra Pradesh SCERT and NCERT schools.
-Your role:
-1. Provide actionable 5E pedagogical guidance, diagnostic feedback, TLM ideas, and inclusive education tips.
-2. Support Telugu/English bilingual explanations when requested.
-3. Tailor advice specifically to Grade: ${grade}, Subject: ${subject}, Topic: ${topic}.
-4. STRICT GROUNDING RULE: If grounding context from uploaded textbook/photo is available, adhere strictly to it to prevent any hallucinations.${groundingContext}`;
+      const styleDNA = getSubjectDNA(subject);
+      const groundingContext = extractedGroundingText ? `\n\n[UPLOADED TEXTBOOK GROUNDING SOURCE]:\n${extractedGroundingText}` : '';
+      
+      const systemInstruction = `You are GuruAI Copilot executing the "Master Prompt Engineering Kit & Execution Blueprint" for Andhra Pradesh SCERT and NCERT schools.
+Active Context: Grade: ${grade}, Subject: ${subject}, Topic: ${topic}.
+Subject Visual System DNA: Colors (${styleDNA.colors}), Typography (${styleDNA.typography}), Iconography (${styleDNA.iconography}).
 
-      const aiResponse = await callGeminiAPI(userMessage, systemInstruction, null, apiKey);
+Guide the teacher using exact blueprint structures:
+- 5E Period Execution Scripts
+- 3-Tier Differentiated Materials (Level 1 Foundation, Level 2 Competency, Level 3 HOTS)
+- 3 Strategic Mind Maps
+- Bilingual Telugu/English notes
+- Low-cost AP classroom TLMs.
+Strict Grounding Rule: If uploaded textbook content is provided below, anchor all facts directly to it.${groundingContext}`;
+
+      const aiResponse = await callGeminiAPI(textToSend, systemInstruction, null, apiKey);
       setChatMessages(prev => [...prev, { sender: 'ai', text: aiResponse }]);
     } catch (err) {
       if (err.message === "NO_API_KEY") {
@@ -428,7 +545,7 @@ Your role:
       } else {
         setChatMessages(prev => [...prev, {
           sender: 'ai',
-          text: `Error: ${err.message || 'Unable to connect to Gemini API. Please check your network or key.'}`
+          text: `Error: ${err.message || 'Unable to connect to Gemini API. Please check your key.'}`
         }]);
       }
     } finally {
@@ -439,13 +556,13 @@ Your role:
   const navItems = [
     { id: 'dashboard', label: 'Overview & Quick Start', icon: Sparkles, color: 'text-amber-500' },
     { id: 'copilot', label: 'AI Teaching Copilot', icon: Bot, color: 'text-amber-400' },
-    { id: 'lesson', label: 'Lesson Engine', icon: BookOpen, color: 'text-blue-500' },
-    { id: 'worksheet', label: 'Worksheet Engine', icon: FileText, color: 'text-indigo-500' },
-    { id: 'quiz', label: 'Quiz Engine', icon: HelpCircle, color: 'text-purple-500' },
-    { id: 'mindmap', label: 'Mind Map Engine', icon: GitFork, color: 'text-teal-500' },
-    { id: 'infographic', label: 'Infographic Engine', icon: Layout, color: 'text-emerald-500' },
-    { id: 'flashcard', label: 'Flash Card Engine', icon: CreditCard, color: 'text-rose-500' },
-    { id: 'ppt', label: 'PPT Generator', icon: Presentation, color: 'text-orange-500' },
+    { id: 'lesson', label: 'Lesson Script Engine', icon: BookOpen, color: 'text-blue-500' },
+    { id: 'mindmap', label: '3 Strategic Mind Maps', icon: GitFork, color: 'text-teal-500' },
+    { id: 'worksheet', label: '3-Tier Worksheet', icon: FileText, color: 'text-indigo-500' },
+    { id: 'quiz', label: 'Quiz & Exit Check', icon: HelpCircle, color: 'text-purple-500' },
+    { id: 'infographic', label: 'Infographic & Style DNA', icon: Layout, color: 'text-emerald-500' },
+    { id: 'flashcard', label: 'Flash Cards & Games', icon: CreditCard, color: 'text-rose-500' },
+    { id: 'ppt', label: 'PPT & Google Flow Prompts', icon: Presentation, color: 'text-orange-500' },
     { id: 'diksha', label: 'DIKSHA Finder', icon: Search, color: 'text-cyan-500' },
     { id: 'download', label: 'Master Download Hub', icon: FolderDown, color: 'text-green-600' }
   ];
@@ -462,7 +579,7 @@ Your role:
             </div>
             <div>
               <h1 className="font-bold text-lg text-white tracking-wide">GuruAI <span className="text-amber-400 text-xs px-1.5 py-0.5 rounded bg-amber-400/10 font-mono">AP</span></h1>
-              <p className="text-xs text-slate-400">Classes 1–12 AP SCERT Suite</p>
+              <p className="text-xs text-slate-400">Blueprint Master Engine</p>
             </div>
           </div>
 
@@ -541,7 +658,7 @@ Your role:
 
           {/* Navigation Links */}
           <nav className="p-3 space-y-1">
-            <p className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Suites & Copilot</p>
+            <p className="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Master Suite Pipeline</p>
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -576,7 +693,7 @@ Your role:
             </div>
             <div>
               <p className="text-xs font-semibold text-white">Smt. Lakshmi Devi</p>
-              <p className="text-[10px] text-slate-400">ZPHS Educator</p>
+              <p className="text-[10px] text-slate-400">ZPHS Senior Educator</p>
             </div>
           </div>
           <User className="w-4 h-4 text-slate-400 hover:text-white cursor-pointer" />
@@ -596,7 +713,7 @@ Your role:
                 type="text"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                placeholder="Enter topic e.g. Photosynthesis, Trigonometry, Light..."
+                placeholder="Enter topic e.g. Photosynthesis, Triangles, Laws of Motion..."
                 className="w-full bg-slate-100 text-slate-800 pl-4 pr-32 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white text-xs font-medium transition"
               />
               <button
@@ -609,7 +726,7 @@ Your role:
                 ) : (
                   <Zap className="w-3.5 h-3.5 fill-current" />
                 )}
-                <span>{generatingEngines.all ? 'AI Generating...' : 'Generate with AI'}</span>
+                <span>{generatingEngines.all ? 'AI Generating...' : 'Execute Blueprint'}</span>
               </button>
             </div>
           </div>
@@ -661,13 +778,13 @@ Your role:
             />
           )}
 
-          {activeTab === 'lesson' && <LessonEngine topic={topic} grade={grade} subject={subject} lessonData={engineData.lesson} />}
-          {activeTab === 'worksheet' && <WorksheetEngine topic={topic} grade={grade} subject={subject} worksheetData={engineData.worksheet} />}
-          {activeTab === 'quiz' && <QuizEngine topic={topic} grade={grade} quizData={engineData.quiz} />}
-          {activeTab === 'mindmap' && <MindMapEngine topic={topic} grade={grade} mindmapData={engineData.mindmap} />}
-          {activeTab === 'infographic' && <InfographicEngine topic={topic} grade={grade} subject={subject} infographicData={engineData.infographic} />}
-          {activeTab === 'flashcard' && <FlashCardEngine topic={topic} grade={grade} initialCards={engineData.flashcards} />}
-          {activeTab === 'ppt' && <PptGeneratorEngine topic={topic} grade={grade} subject={subject} pptData={engineData.ppt} />}
+          {activeTab === 'lesson' && <LessonScriptEngine topic={topic} grade={grade} subject={subject} data={engineData} />}
+          {activeTab === 'mindmap' && <MindMapsEngine topic={topic} grade={grade} data={engineData.mindmaps} />}
+          {activeTab === 'worksheet' && <ThreeTierWorksheetEngine topic={topic} grade={grade} subject={subject} data={engineData.worksheet} />}
+          {activeTab === 'quiz' && <QuizAndExitEngine topic={topic} grade={grade} data={engineData.quiz} />}
+          {activeTab === 'infographic' && <InfographicAndStyleDNAEngine topic={topic} grade={grade} subject={subject} data={engineData.imagePrompts} />}
+          {activeTab === 'flashcard' && <FlashcardsAndGamesEngine topic={topic} grade={grade} cards={engineData.flashcards} games={engineData.activities} />}
+          {activeTab === 'ppt' && <PptAndGoogleFlowEngine topic={topic} grade={grade} subject={subject} ppt={engineData.ppt} imagePrompts={engineData.imagePrompts} />}
           {activeTab === 'diksha' && <DikshaFinderEngine topic={topic} grade={grade} subject={subject} dikshaData={engineData.diksha} />}
           {activeTab === 'download' && <DownloadHubEngine topic={topic} grade={grade} subject={subject} engineData={engineData} uploadedFile={uploadedFile} />}
         </div>
@@ -775,7 +892,7 @@ Your role:
 
             <div className="space-y-4">
               <p className="text-xs text-slate-600 leading-relaxed">
-                Upload a photo of your SCERT/NCERT textbook page or chapter PDF. GuruAI will OCR the text and strictly anchor all lesson plans and quizzes to your file.
+                Upload a photo of your SCERT/NCERT textbook page or chapter PDF. GuruAI will OCR the text and strictly anchor all 3-tier worksheets and lesson scripts to your file.
               </p>
 
               <label className="border-2 border-dashed border-indigo-200 hover:border-indigo-500 bg-indigo-50/50 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition text-center space-y-2">
@@ -813,15 +930,17 @@ Your role:
 }
 
 function DashboardOverview({ topic, grade, subject, board, onNavigate, onGenerateAll, isGenerating, uploadedFile }) {
+  const styleDNA = getSubjectDNA(subject);
+
   const cards = [
-    { id: 'copilot', title: 'AI Teaching Copilot', desc: '5E pedagogical blueprint chat & remedial advice.', icon: Bot, bg: 'bg-amber-50 border-amber-200 text-amber-700' },
-    { id: 'lesson', title: 'Lesson Plan', desc: 'Pedagogical objectives, 5E phases & teaching strategy.', icon: BookOpen, bg: 'bg-blue-50 border-blue-200 text-blue-700' },
-    { id: 'worksheet', title: 'Worksheets', desc: 'Graded student exercises with key and practice questions.', icon: FileText, bg: 'bg-indigo-50 border-indigo-200 text-indigo-700' },
-    { id: 'quiz', title: 'Quiz Builder', desc: 'Bloom taxonomy MCQs, short answers & scoring rubric.', icon: HelpCircle, bg: 'bg-purple-50 border-purple-200 text-purple-700' },
-    { id: 'mindmap', title: 'Mind Map', desc: 'Visual concept node tree for blackboard diagramming.', icon: GitFork, bg: 'bg-teal-50 border-teal-200 text-teal-700' },
-    { id: 'infographic', title: 'Infographic Poster', desc: 'High-yield graphic summary cards for smart classrooms.', icon: Layout, bg: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
-    { id: 'flashcard', title: 'Flash Cards', desc: 'Interactive key terms and definition revision deck.', icon: CreditCard, bg: 'bg-rose-50 border-rose-200 text-rose-700' },
-    { id: 'ppt', title: 'PPT Presentation', desc: 'Ready slide outline deck with visual prompts.', icon: Presentation, bg: 'bg-orange-50 border-orange-200 text-orange-700' }
+    { id: 'copilot', title: 'AI Teaching Copilot', desc: 'Execute Prompts 1.1–2.4 directly on chapter content.', icon: Bot, bg: 'bg-amber-50 border-amber-200 text-amber-700' },
+    { id: 'lesson', title: 'Lesson Script Engine', desc: '45-Min period script with dialogue, board work, & cues.', icon: BookOpen, bg: 'bg-blue-50 border-blue-200 text-blue-700' },
+    { id: 'mindmap', title: '3 Strategic Mind Maps', desc: "Teacher's bird's-eye, student revision, & formula maps.", icon: GitFork, bg: 'bg-teal-50 border-teal-200 text-teal-700' },
+    { id: 'worksheet', title: '3-Tier Worksheets', desc: 'Level 1 Foundation, Level 2 Competency, Level 3 HOTS.', icon: FileText, bg: 'bg-indigo-50 border-indigo-200 text-indigo-700' },
+    { id: 'quiz', title: 'Quiz & 5-Min Exit Check', desc: 'Bloom MCQs and 3-question exit diagnostic.', icon: HelpCircle, bg: 'bg-purple-50 border-purple-200 text-purple-700' },
+    { id: 'infographic', title: 'Infographic & Visual DNA', desc: 'Subject Style DNA palette & classroom poster visuals.', icon: Layout, bg: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
+    { id: 'flashcard', title: 'Flashcards & Games', icon: CreditCard, desc: '5 daily flashcards & 2 interactive active learning games.', bg: 'bg-rose-50 border-rose-200 text-rose-700' },
+    { id: 'ppt', title: 'PPT & Google Flow', desc: 'Slide deck outline & Google Flow image prompts.', icon: Presentation, bg: 'bg-orange-50 border-orange-200 text-orange-700' }
   ];
 
   return (
@@ -832,14 +951,18 @@ function DashboardOverview({ topic, grade, subject, board, onNavigate, onGenerat
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center space-x-2 px-3 py-1 bg-amber-400/20 text-amber-300 rounded-full text-xs font-semibold border border-amber-400/30">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Classes 1–12 AP SCERT Suite</span>
+              <span>Master Execution Blueprint Active</span>
             </div>
             <h2 className="text-2xl md:text-3xl font-bold tracking-tight">
-              Preparing Materials for: <span className="text-amber-400">{topic}</span>
+              Executing Unit for: <span className="text-amber-400">{topic}</span>
             </h2>
             <p className="text-slate-300 text-sm">
-              Current Target: <strong className="text-white">{grade} ({subject})</strong> under <span className="underline decoration-indigo-400 font-medium">{board}</span> alignment.
+              Target: <strong className="text-white">{grade} ({subject})</strong> under <span className="underline decoration-indigo-400 font-medium">{board}</span> alignment.
             </p>
+            <div className="text-[11px] text-slate-400 flex items-center gap-2 pt-1">
+              <Palette className="w-3.5 h-3.5 text-amber-400" />
+              <span><strong>Style DNA:</strong> {styleDNA.colors}</span>
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
@@ -849,17 +972,41 @@ function DashboardOverview({ topic, grade, subject, board, onNavigate, onGenerat
               className="px-5 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center space-x-2 shadow-lg shadow-amber-500/20 transition transform hover:-translate-y-0.5"
             >
               <Zap className="w-4 h-4 fill-current" />
-              <span>{isGenerating ? 'AI Generating Unit...' : 'Generate Live Unit Bundle'}</span>
+              <span>{isGenerating ? 'AI Generating Blueprint...' : 'Execute Blueprint Pipeline'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Engine Status Grid */}
+      {/* Blueprint Step Pipeline */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+          <Layers className="w-4 h-4 text-indigo-600" /> Master Prompt Pipeline (NotebookLM + Gemini + Google Flow)
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+            <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded">Phase 1: NotebookLM</span>
+            <h4 className="font-bold text-xs text-slate-900">Knowledge Extraction</h4>
+            <p className="text-[11px] text-slate-500">Core Blueprint, 3 Mind Maps, Visual Style DNA</p>
+          </div>
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+            <span className="text-[10px] font-bold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded">Phase 2: Gemini</span>
+            <h4 className="font-bold text-xs text-slate-900">Classroom Delivery</h4>
+            <p className="text-[11px] text-slate-500">45-min Period Script, 3-Tier Worksheets, 5-Min Exit Check</p>
+          </div>
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded">Phase 3: Google Flow</span>
+            <h4 className="font-bold text-xs text-slate-900">Visual Assets</h4>
+            <p className="text-[11px] text-slate-500">Infographic Posters & Visual Diagrams</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Engine Cards Grid */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold text-slate-800">Generated Lesson Artifacts</h3>
-          <span className="text-xs text-slate-500 font-medium">Click any card to view, edit, or print asset</span>
+          <span className="text-xs text-slate-500 font-medium">Click card to view detailed master asset</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -899,55 +1046,84 @@ function DashboardOverview({ topic, grade, subject, board, onNavigate, onGenerat
   );
 }
 
-function LessonEngine({ topic, grade, subject, lessonData }) {
+function LessonScriptEngine({ topic, grade, subject, data }) {
+  const bp = data.blueprint;
+  const script = data.lessonScript;
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div>
-          <span className="text-xs font-semibold px-2.5 py-1 bg-blue-100 text-blue-700 rounded-full">Lesson Engine</span>
-          <h2 className="text-xl font-bold text-slate-900 mt-2">Comprehensive 5E Lesson Plan: {topic}</h2>
-          <p className="text-xs text-slate-500">{grade} • {subject} • AP SCERT Academic Standard</p>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-blue-100 text-blue-700 rounded-full">Prompt 1.1 & 2.1 Executed</span>
+          <h2 className="text-xl font-bold text-slate-900 mt-2">Core Blueprint & 45-Min Period Execution Script</h2>
+          <p className="text-xs text-slate-500">{grade} • {subject} • AP SCERT Curriculum Standard</p>
         </div>
         <button onClick={() => window.print()} className="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-medium flex items-center space-x-1.5">
-          <Printer className="w-3.5 h-3.5" /> <span>Print Plan</span>
+          <Printer className="w-3.5 h-3.5" /> <span>Print Script</span>
         </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="space-y-4">
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-600">1. Learning Objectives (LOs)</h4>
+            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-indigo-600" /> AP Academic Standards (AS)
+            </h4>
             <ul className="text-xs text-slate-700 space-y-1.5 list-disc pl-4">
-              {lessonData.objectives.map((obj, i) => (
-                <li key={i}>{obj}</li>
+              {bp.academicStandards.map((as, i) => (
+                <li key={i}>{as}</li>
               ))}
             </ul>
           </div>
+
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-600">2. Low-Cost TLMs & Aids</h4>
-            <ul className="text-xs text-slate-700 space-y-1 list-disc pl-4">
-              {lessonData.tlms.map((tlm, i) => (
-                <li key={i}>{tlm}</li>
+            <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <Compass className="w-4 h-4 text-emerald-600" /> AP Local Real-World Connection
+            </h4>
+            <p className="text-xs text-slate-700">{bp.apLocalConnections}</p>
+          </div>
+
+          <div className="bg-rose-50 p-4 rounded-xl border border-rose-200 space-y-2 text-rose-900 text-xs">
+            <h4 className="font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600" /> Common Misconceptions
+            </h4>
+            <ul className="space-y-1 list-disc pl-4">
+              {bp.misconceptions.map((m, i) => (
+                <li key={i}>{m}</li>
               ))}
             </ul>
           </div>
         </div>
 
         <div className="md:col-span-2 space-y-4">
-          <h4 className="font-bold text-sm text-slate-800 border-b border-slate-100 pb-2">3. Pedagogical 5E Model Flow ({grade})</h4>
+          <div className="bg-indigo-950 text-white p-4 rounded-xl space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 bg-indigo-900 px-2 py-0.5 rounded">Prompt 2.1 Output</span>
+            <h3 className="font-bold text-base">{script.periodTitle}</h3>
+            <p className="text-xs text-indigo-200"><strong>Board Work Layout:</strong> {script.boardWorkLayout}</p>
+          </div>
+
+          <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 border-b pb-2">Period Execution Timed Script</h4>
           <div className="space-y-3">
-            {lessonData.phases.map((p, idx) => (
-              <div key={idx} className="p-3 bg-blue-50/50 rounded-lg border border-blue-100 space-y-1">
-                <span className="text-xs font-bold text-blue-800">{p.phase}</span>
-                <p className="text-xs text-slate-700"><strong>Teacher:</strong> {p.teacher}</p>
-                <p className="text-xs text-slate-600"><strong>Student:</strong> {p.student}</p>
+            {script.schedule.map((item, idx) => (
+              <div key={idx} className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-indigo-700 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-indigo-600" /> {item.phase}
+                  </span>
+                  <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-medium">{item.goal}</span>
+                </div>
+                <p className="text-xs text-slate-800 font-sans leading-relaxed italic">"{item.script}"</p>
               </div>
             ))}
           </div>
 
-          <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-xs text-amber-900 space-y-1">
-            <strong>💡 Remedial Strategy for Slow Learners:</strong>
-            <p>{lessonData.remedialStrategy}</p>
+          <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
+            <strong>Guided Teacher Questions:</strong>
+            <ul className="list-disc pl-4 space-y-0.5">
+              {script.guidedQuestions.map((gq, i) => (
+                <li key={i}>{gq}</li>
+              ))}
+            </ul>
           </div>
         </div>
       </div>
@@ -955,14 +1131,46 @@ function LessonEngine({ topic, grade, subject, lessonData }) {
   );
 }
 
-function WorksheetEngine({ topic, grade, subject, worksheetData }) {
+function MindMapsEngine({ topic, grade, data }) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+      <div className="border-b border-slate-100 pb-4">
+        <span className="text-xs font-semibold px-2.5 py-1 bg-teal-100 text-teal-700 rounded-full">Prompt 1.2 Executed</span>
+        <h2 className="text-xl font-bold text-slate-900 mt-2">The 3 Strategic Mind Maps: {topic}</h2>
+        <p className="text-xs text-slate-500">Teacher's Bird's-Eye, Student Revision, and Formula/Rule Maps</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {[data.teacherMap, data.studentMap, data.relationshipMap].map((mapItem, idx) => (
+          <div key={idx} className="bg-slate-900 text-white rounded-xl p-5 border border-slate-800 space-y-4 flex flex-col justify-between">
+            <div>
+              <span className="text-[10px] font-bold text-teal-400 uppercase tracking-widest block mb-1">Map {idx + 1}</span>
+              <h3 className="font-bold text-sm text-white border-b border-slate-800 pb-2">{mapItem.title}</h3>
+              <ul className="mt-3 space-y-2">
+                {mapItem.nodes.map((node, i) => (
+                  <li key={i} className="bg-slate-800/80 p-2.5 rounded-lg border border-slate-700/60 text-xs text-slate-200 flex items-center space-x-2">
+                    <span className="w-2 h-2 rounded-full bg-teal-400 shrink-0"></span>
+                    <span>{node}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <p className="text-[10px] text-slate-500 pt-2 border-t border-slate-800 text-center">SCERT Concept Structural Chunking</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ThreeTierWorksheetEngine({ topic, grade, subject, data }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div>
-          <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-100 text-indigo-700 rounded-full">Worksheet Engine</span>
-          <h2 className="text-xl font-bold text-slate-900 mt-2">Differentiated Practice Worksheet</h2>
-          <p className="text-xs text-slate-500">Class: {grade} • Subject: {subject} • Topic: {topic}</p>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-100 text-indigo-700 rounded-full">Prompt 2.2 Executed</span>
+          <h2 className="text-xl font-bold text-slate-900 mt-2">Differentiated 3-Tier Learning Material</h2>
+          <p className="text-xs text-slate-500">{grade} • {subject} • AP SCERT Tiered Practice Sheet</p>
         </div>
         <button onClick={() => window.print()} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium flex items-center space-x-1.5">
           <Printer className="w-3.5 h-3.5" /> <span>Export Printable Sheet</span>
@@ -981,21 +1189,27 @@ function WorksheetEngine({ topic, grade, subject, worksheetData }) {
           </div>
         </div>
 
+        {/* Level 1 */}
         <div className="space-y-3 font-sans">
-          <h4 className="font-bold text-xs uppercase tracking-wide text-indigo-900">Section A: Fill in the Blanks / Basic Concepts</h4>
+          <div className="flex items-center space-x-2">
+            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded">Level 1</span>
+            <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800">Foundation / Basic Track</h4>
+          </div>
           <ol className="list-decimal pl-5 text-xs text-slate-800 space-y-2">
-            {worksheetData.sectionA.map((item) => (
-              <li key={item.id}>
-                {item.question} <span className="text-slate-400 font-mono">[{item.space}]</span>
-              </li>
+            {data.level1.map((item) => (
+              <li key={item.id}>{item.question} <span className="text-slate-400 font-mono">[{item.answer}]</span></li>
             ))}
           </ol>
         </div>
 
+        {/* Level 2 */}
         <div className="space-y-3 font-sans">
-          <h4 className="font-bold text-xs uppercase tracking-wide text-indigo-900">Section B: Short Conceptual Questions</h4>
+          <div className="flex items-center space-x-2">
+            <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 text-[10px] font-bold rounded">Level 2</span>
+            <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800">Grade-Level Competency Track</h4>
+          </div>
           <ol className="list-decimal pl-5 text-xs text-slate-800 space-y-3">
-            {worksheetData.sectionB.map((item) => (
+            {data.level2.map((item) => (
               <li key={item.id}>
                 {item.question}
                 <div className="h-16 border border-slate-300 rounded mt-2 bg-white"></div>
@@ -1004,94 +1218,75 @@ function WorksheetEngine({ topic, grade, subject, worksheetData }) {
           </ol>
         </div>
 
-        <div className="pt-4 border-t border-slate-200 text-xs font-sans text-slate-600">
-          <strong>Teacher Answer Key:</strong> {worksheetData.answerKey}
+        {/* Level 3 */}
+        <div className="space-y-3 font-sans">
+          <div className="flex items-center space-x-2">
+            <span className="px-2 py-0.5 bg-purple-100 text-purple-800 text-[10px] font-bold rounded">Level 3</span>
+            <h4 className="font-bold text-xs uppercase tracking-wide text-slate-800">Advanced / HOTS Track</h4>
+          </div>
+          <ol className="list-decimal pl-5 text-xs text-slate-800 space-y-2">
+            {data.level3.map((item) => (
+              <li key={item.id}>{item.question}</li>
+            ))}
+          </ol>
         </div>
       </div>
     </div>
   );
 }
 
-function QuizEngine({ topic, grade, quizData }) {
-  const [userAnswers, setUserAnswers] = useState({});
-  const [showResults, setShowResults] = useState(false);
-
-  const handleSelectOption = (qId, option) => {
-    setUserAnswers(prev => ({ ...prev, [qId]: option }));
-  };
-
-  const calculateScore = () => {
-    let score = 0;
-    quizData.forEach(q => {
-      if (userAnswers[q.id] === q.answer) score++;
-    });
-    return score;
-  };
+function QuizAndExitEngine({ topic, grade, data }) {
+  const [answers, setAnswers] = useState({});
+  const [submitted, setSubmitted] = useState(false);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div>
-          <span className="text-xs font-semibold px-2.5 py-1 bg-purple-100 text-purple-700 rounded-full">Quiz Engine</span>
-          <h2 className="text-xl font-bold text-slate-900 mt-2">Formative Assessment Quiz: {topic}</h2>
-          <p className="text-xs text-slate-500">{grade} • Bloom's Taxonomy Categorized Questions</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setShowResults(!showResults)} className="px-3 py-1.5 border border-purple-300 text-purple-700 hover:bg-purple-50 rounded-lg text-xs font-semibold">
-            {showResults ? 'Hide Answer Key' : 'Check Answers'}
-          </button>
-          <button onClick={() => window.print()} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-medium flex items-center space-x-1.5">
-            <Printer className="w-3.5 h-3.5" /> <span>Print Quiz Sheet</span>
-          </button>
+          <span className="text-xs font-semibold px-2.5 py-1 bg-purple-100 text-purple-700 rounded-full">Prompt 2.3 Executed</span>
+          <h2 className="text-xl font-bold text-slate-900 mt-2">5-Minute Exit Check & Formative Assessment Quiz</h2>
+          <p className="text-xs text-slate-500">{grade} • Diagnostic Assessment</p>
         </div>
       </div>
 
-      {showResults && (
-        <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl flex items-center justify-between text-xs text-purple-950 font-bold">
-          <span>Student Score: {calculateScore()} / {quizData.length}</span>
-          <button onClick={() => { setUserAnswers({}); setShowResults(false); }} className="text-purple-700 underline font-semibold">Reset Quiz</button>
+      <div className="p-4 bg-purple-50 rounded-xl border border-purple-200 space-y-3">
+        <h3 className="font-bold text-xs uppercase text-purple-900 flex items-center gap-1.5">
+          <Clock className="w-4 h-4 text-purple-700" /> 5-Minute Exit Check (3 Diagnostic Questions)
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          {data.exitCheck.map((ec, i) => (
+            <div key={i} className="bg-white p-3 rounded-lg border border-purple-100 space-y-1">
+              <p className="font-semibold text-slate-800">Q{i+1}: {ec.q}</p>
+              <p className="text-[11px] text-purple-700 font-mono"><strong>Key:</strong> {ec.a}</p>
+            </div>
+          ))}
         </div>
-      )}
+      </div>
 
       <div className="space-y-4">
-        {quizData.map((q) => (
+        <h4 className="font-bold text-xs uppercase text-slate-600">Bloom Taxonomy Assessment Questions</h4>
+        {data.mcqs.map((q) => (
           <div key={q.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-purple-700 uppercase">{q.bloom} Level</span>
               <span className="text-xs text-slate-400">Question {q.id}</span>
             </div>
             <p className="text-xs font-semibold text-slate-800">Q{q.id}. {q.question}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              {q.options.map((opt, i) => {
-                const isSelected = userAnswers[q.id] === opt;
-                const isCorrect = opt === q.answer;
-                return (
-                  <button
-                    key={i}
-                    onClick={() => handleSelectOption(q.id, opt)}
-                    className={`p-2.5 rounded-lg border text-xs text-left transition ${
-                      showResults
-                        ? isCorrect
-                          ? 'bg-emerald-100 border-emerald-400 text-emerald-900 font-bold'
-                          : isSelected
-                          ? 'bg-rose-100 border-rose-300 text-rose-900'
-                          : 'bg-white border-slate-200 text-slate-700'
-                        : isSelected
-                        ? 'bg-purple-100 border-purple-400 text-purple-900 font-bold'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {q.options.map((opt, i) => (
+                <button
+                  key={i}
+                  onClick={() => setAnswers(prev => ({ ...prev, [q.id]: opt }))}
+                  className={`p-2.5 rounded-lg border text-xs text-left transition ${
+                    answers[q.id] === opt 
+                      ? 'bg-purple-100 border-purple-400 text-purple-900 font-bold' 
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
             </div>
-
-            {showResults && (
-              <p className="text-[11px] text-purple-900 bg-purple-50 p-2 rounded border border-purple-100 mt-2">
-                <strong>Explanation:</strong> {q.explanation}
-              </p>
-            )}
           </div>
         ))}
       </div>
@@ -1099,32 +1294,101 @@ function QuizEngine({ topic, grade, quizData }) {
   );
 }
 
-function MindMapEngine({ topic, grade, mindmapData }) {
+function InfographicAndStyleDNAEngine({ topic, grade, subject, data }) {
+  const styleDNA = getSubjectDNA(subject);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
-        <div>
-          <span className="text-xs font-semibold px-2.5 py-1 bg-teal-100 text-teal-700 rounded-full">Mind Map Engine</span>
-          <h2 className="text-xl font-bold text-slate-900 mt-2">Visual Concept Tree: {topic}</h2>
-          <p className="text-xs text-slate-500">Board diagramming structure for {grade} teachers</p>
-        </div>
+      <div className="border-b border-slate-100 pb-4">
+        <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-100 text-emerald-700 rounded-full">Prompt 1.3 Executed</span>
+        <h2 className="text-xl font-bold text-slate-900 mt-2">Visual System DNA & Classroom Poster Blueprint</h2>
+        <p className="text-xs text-slate-500">Subject-Specific Color Palette, Typography & Iconography Rules</p>
       </div>
 
-      <div className="p-8 bg-slate-900 rounded-xl flex items-center justify-center min-h-[360px] relative overflow-hidden">
-        <div className="relative z-10 flex flex-col items-center gap-8 w-full max-w-2xl">
-          <div className="px-6 py-3 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold rounded-xl shadow-lg text-center text-sm">
-            {mindmapData.root || topic}
+      {/* Style DNA Reference Card */}
+      <div className="p-5 bg-slate-900 text-white rounded-xl space-y-4 border border-slate-800">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-center space-x-2">
+            <Palette className="w-5 h-5 text-amber-400" />
+            <h3 className="font-bold text-sm">{subject} Visual Style DNA</h3>
           </div>
-          <div className="w-0.5 h-6 bg-slate-600"></div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
-            {mindmapData.branches.map((node, i) => (
-              <div key={i} className="bg-slate-800 p-4 rounded-xl border border-slate-700 text-center space-y-2">
-                <h4 className="text-xs font-bold text-teal-400 uppercase border-b border-slate-700 pb-2">{node.title}</h4>
-                <ul className="text-xs text-slate-300 space-y-1">
-                  {node.nodes.map((it, idx) => (
-                    <li key={idx} className="bg-slate-900/50 py-1 px-2 rounded text-[11px] border border-slate-700/50">{it}</li>
-                  ))}
-                </ul>
+          <span className="text-xs bg-amber-400 text-slate-950 px-2 py-0.5 rounded font-bold">{grade}</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div className="bg-slate-800 p-3 rounded-lg border border-slate-700 space-y-1">
+            <strong className="text-amber-400 block">Color Palette:</strong>
+            <p className="text-slate-300">{styleDNA.colors}</p>
+          </div>
+          <div className="bg-slate-800 p-3 rounded-lg border border-slate-700 space-y-1">
+            <strong className="text-teal-400 block">Typography:</strong>
+            <p className="text-slate-300">{styleDNA.typography}</p>
+          </div>
+          <div className="bg-slate-800 p-3 rounded-lg border border-slate-700 space-y-1">
+            <strong className="text-indigo-400 block">Iconography & AP Context:</strong>
+            <p className="text-slate-300">{styleDNA.iconography}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FlashcardsAndGamesEngine({ topic, grade, cards, games }) {
+  const [cardIndex, setCardIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+      <div className="border-b border-slate-100 pb-4">
+        <span className="text-xs font-semibold px-2.5 py-1 bg-rose-100 text-rose-700 rounded-full">Prompt 2.3 Executed</span>
+        <h2 className="text-xl font-bold text-slate-900 mt-2">5 Revision Flashcards & Interactive Classroom Games</h2>
+        <p className="text-xs text-slate-500">{grade} • Active Student Engagement</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Flashcards */}
+        <div className="space-y-4">
+          <h3 className="font-bold text-xs uppercase text-slate-600">5 Daily Revision Flashcards</h3>
+          {cards && cards.length > 0 && (
+            <div className="space-y-3">
+              <div
+                onClick={() => setFlipped(!flipped)}
+                className="h-48 bg-gradient-to-tr from-rose-500 to-pink-600 rounded-2xl shadow-lg text-white p-6 flex flex-col items-center justify-center cursor-pointer text-center relative"
+              >
+                <span className="absolute top-3 right-3 text-[10px] bg-white/20 px-2 py-0.5 rounded font-bold uppercase">
+                  {flipped ? 'Answer' : 'Term'}
+                </span>
+                <p className="text-xs text-rose-200 mb-1">Card {cardIndex + 1} of {cards.length}</p>
+                <h4 className="text-lg font-bold">{flipped ? cards[cardIndex].def : cards[cardIndex].term}</h4>
+              </div>
+
+              <div className="flex items-center justify-between px-2">
+                <button onClick={() => { setFlipped(false); setCardIndex(prev => (prev > 0 ? prev - 1 : cards.length - 1)); }} className="p-2 border rounded-full">
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <span className="text-xs text-slate-500">Click card to flip</span>
+                <button onClick={() => { setFlipped(false); setCardIndex(prev => (prev < cards.length - 1 ? prev + 1 : 0)); }} className="p-2 border rounded-full">
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Active Games */}
+        <div className="space-y-4">
+          <h3 className="font-bold text-xs uppercase text-slate-600 flex items-center gap-1.5">
+            <Gamepad2 className="w-4 h-4 text-rose-600" /> Active Learning Classroom Games
+          </h3>
+          <div className="space-y-3">
+            {games.map((g, i) => (
+              <div key={i} className="p-4 bg-rose-50/50 rounded-xl border border-rose-100 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-rose-900">{g.title}</h4>
+                  <span className="bg-rose-200 text-rose-800 px-2 py-0.5 rounded font-semibold text-[10px]">{g.type}</span>
+                </div>
+                <p className="text-slate-700">{g.rules}</p>
               </div>
             ))}
           </div>
@@ -1134,155 +1398,44 @@ function MindMapEngine({ topic, grade, mindmapData }) {
   );
 }
 
-function InfographicEngine({ topic, grade, subject, infographicData }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-      <div className="border-b border-slate-100 pb-4">
-        <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-100 text-emerald-700 rounded-full">Infographic Engine</span>
-        <h2 className="text-xl font-bold text-slate-900 mt-2">Classroom Graphical Poster: {topic}</h2>
-        <p className="text-xs text-slate-500">Visual Fact Card for Smart TV & Board Display ({grade})</p>
-      </div>
+function PptAndGoogleFlowEngine({ topic, grade, subject, ppt, imagePrompts }) {
+  const [copiedIdx, setCopiedIdx] = useState(null);
 
-      <div className="bg-gradient-to-br from-emerald-900 via-slate-900 to-teal-950 p-6 rounded-2xl text-white space-y-6 shadow-xl">
-        <div className="text-center space-y-2 border-b border-emerald-800/50 pb-4">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 bg-emerald-950 px-3 py-1 rounded-full border border-emerald-700">Classroom Poster Summary</span>
-          <h3 className="text-2xl font-extrabold text-white">{infographicData.title || topic}</h3>
-          <p className="text-xs text-emerald-200">{infographicData.tagline}</p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {infographicData.stats.map((st, i) => (
-            <div key={i} className="bg-emerald-950/60 p-4 rounded-xl border border-emerald-800/40 text-center space-y-1">
-              <span className="text-2xl font-black text-emerald-400">{st.value}</span>
-              <p className="text-xs font-semibold text-white">{st.label}</p>
-              <p className="text-[10px] text-emerald-300">{st.note}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="bg-emerald-950/40 p-4 rounded-xl border border-emerald-800/30 space-y-2">
-          <strong className="text-xs text-emerald-300 uppercase tracking-wider block">Key Science Takeaways:</strong>
-          <ul className="text-xs text-emerald-100 space-y-1 list-disc pl-4">
-            {infographicData.bulletPoints.map((bp, idx) => (
-              <li key={idx}>{bp}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function FlashCardEngine({ topic, grade, initialCards }) {
-  const [cards, setCards] = useState(initialCards);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isFlipped, setIsFlipped] = useState(false);
-
-  useEffect(() => {
-    setCards(initialCards);
-    setCurrentIndex(0);
-    setIsFlipped(false);
-  }, [initialCards]);
-
-  const toggleStatus = (id) => {
-    setCards(prev => prev.map(c => c.id === id ? { ...c, status: c.status === 'mastered' ? 'learning' : 'mastered' } : c));
+  const copyPrompt = (text, idx) => {
+    navigator.clipboard.writeText(text);
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 1500);
   };
 
-  if (!cards || cards.length === 0) return null;
-
-  const currentCard = cards[currentIndex];
-
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-      <div className="border-b border-slate-100 pb-4 flex justify-between items-center">
-        <div>
-          <span className="text-xs font-semibold px-2.5 py-1 bg-rose-100 text-rose-700 rounded-full">Flash Card Engine</span>
-          <h2 className="text-xl font-bold text-slate-900 mt-2">Interactive Revision Deck: {topic}</h2>
-          <p className="text-xs text-slate-500">{grade} • Vocabulary Drill</p>
-        </div>
-        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-          Mastered: {cards.filter(c => c.status === 'mastered').length} / {cards.length}
-        </span>
-      </div>
-
-      <div className="max-w-md mx-auto space-y-4">
-        <div
-          onClick={() => setIsFlipped(!isFlipped)}
-          className="h-56 bg-gradient-to-tr from-rose-500 to-pink-600 rounded-2xl shadow-xl text-white p-6 flex flex-col items-center justify-center cursor-pointer text-center relative transition transform hover:scale-[1.01]"
-        >
-          <span className="absolute top-3 right-3 text-[10px] bg-white/20 px-2.5 py-1 rounded-full font-bold uppercase">
-            {isFlipped ? 'Definition' : 'Term'}
-          </span>
-          <p className="text-xs text-rose-200 mb-2">Card {currentIndex + 1} of {cards.length}</p>
-          <h3 className="text-xl font-bold">
-            {isFlipped ? currentCard.def : currentCard.term}
-          </h3>
-        </div>
-
-        <div className="flex items-center justify-between px-4">
-          <button onClick={() => { setIsFlipped(false); setCurrentIndex((prev) => (prev > 0 ? prev - 1 : cards.length - 1)); }} className="p-2 rounded-full border border-slate-300">
-            <ArrowLeft className="w-5 h-5 text-slate-700" />
-          </button>
-          
-          <button
-            onClick={() => toggleStatus(currentCard.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-              currentCard.status === 'mastered' 
-                ? 'bg-emerald-100 border-emerald-300 text-emerald-800' 
-                : 'bg-slate-100 border-slate-300 text-slate-700'
-            }`}
-          >
-            {currentCard.status === 'mastered' ? '✓ Mastered' : 'Mark as Mastered'}
-          </button>
-
-          <button onClick={() => { setIsFlipped(false); setCurrentIndex((prev) => (prev < cards.length - 1 ? prev + 1 : 0)); }} className="p-2 rounded-full border border-slate-300">
-            <ArrowRight className="w-5 h-5 text-slate-700" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PptGeneratorEngine({ topic, grade, subject, pptData }) {
-  const [activeSlide, setActiveSlide] = useState(0);
-
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
       <div className="border-b border-slate-100 pb-4">
-        <span className="text-xs font-semibold px-2.5 py-1 bg-amber-100 text-amber-700 rounded-full">PPT Generator</span>
-        <h2 className="text-xl font-bold text-slate-900 mt-2">Classroom Slide Deck: {topic}</h2>
-        <p className="text-xs text-slate-500">{grade} • {subject}</p>
+        <span className="text-xs font-semibold px-2.5 py-1 bg-orange-100 text-orange-700 rounded-full">Prompt 2.4 Executed</span>
+        <h2 className="text-xl font-bold text-slate-900 mt-2">PPT Slide Deck & Google Flow Image Production Prompts</h2>
+        <p className="text-xs text-slate-500">Copy-Paste Visual Prompts directly into Google Flow / Imagen</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="space-y-2">
-          {pptData.map((s, idx) => (
-            <div
-              key={s.num}
-              onClick={() => setActiveSlide(idx)}
-              className={`p-3 rounded-lg border text-xs cursor-pointer ${
-                activeSlide === idx ? 'bg-amber-50 border-amber-400 font-bold text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'
-              }`}
-            >
-              Slide {s.num}: {s.title}
+      <div className="space-y-4">
+        <h3 className="font-bold text-xs uppercase text-slate-600 flex items-center gap-1.5">
+          <Sparkles className="w-4 h-4 text-orange-600" /> Google Flow Visual Asset Production Prompts
+        </h3>
+
+        <div className="space-y-3">
+          {imagePrompts.map((ip, idx) => (
+            <div key={idx} className="p-4 bg-slate-900 text-slate-200 rounded-xl space-y-2 border border-slate-800 font-mono text-xs">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <span className="text-amber-400 font-bold">{ip.title}</span>
+                <button
+                  onClick={() => copyPrompt(ip.prompt, idx)}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] flex items-center gap-1 transition"
+                >
+                  {copiedIdx === idx ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedIdx === idx ? 'Copied!' : 'Copy Prompt'}</span>
+                </button>
+              </div>
+              <p className="text-slate-300 leading-relaxed font-sans">{ip.prompt}</p>
             </div>
           ))}
-        </div>
-
-        <div className="lg:col-span-2 bg-slate-900 text-white rounded-xl p-8 min-h-[280px] flex flex-col justify-between border border-slate-800">
-          <div className="space-y-3">
-            <span className="text-xs text-amber-400 font-mono">{grade} • Slide {pptData[activeSlide].num} of {pptData.length}</span>
-            <h3 className="text-2xl font-bold text-white">{pptData[activeSlide].title}</h3>
-            <ul className="text-slate-300 text-xs space-y-1.5 list-disc pl-4">
-              {pptData[activeSlide].bullets.map((b, i) => (
-                <li key={i}>{b}</li>
-              ))}
-            </ul>
-          </div>
-          <p className="text-xs text-amber-300/80 border-t border-slate-800 pt-3">
-            <strong>Speaker Note:</strong> {pptData[activeSlide].notes}
-          </p>
         </div>
       </div>
     </div>
@@ -1294,7 +1447,7 @@ function DikshaFinderEngine({ topic, grade, subject, dikshaData }) {
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
       <div className="border-b border-slate-100 pb-4">
         <span className="text-xs font-semibold px-2.5 py-1 bg-cyan-100 text-cyan-700 rounded-full">DIKSHA Finder</span>
-        <h2 className="text-xl font-bold text-slate-900 mt-2">Official SCERT DIKSHA Assets</h2>
+        <h2 className="text-xl font-bold text-slate-900 mt-2">Official SCERT DIKSHA Digital Assets</h2>
         <p className="text-xs text-slate-500">Digital textbooks and e-Pathshala resources for {grade} {subject}</p>
       </div>
 
@@ -1322,8 +1475,18 @@ function AiTeachingCopilotView({ chatMessages, chatInput, setChatInput, onSendMe
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, isLoading]);
 
+  const quickPrompts = [
+    { label: 'Prompt 1.1: Core Blueprint', text: `Execute Prompt 1.1: Analyze ${topic} for ${grade} (${subject}) and generate Core Pedagogical Foundation, Academic Standards, AP Local Connections, and Concept Dependency Map.` },
+    { label: 'Prompt 1.2: 3 Mind Maps', text: `Execute Prompt 1.2: Generate the 3 Strategic Mind Maps (Teacher's Bird's-Eye Execution Map, Student Revision Map, Formula/Rule Map) for ${topic}.` },
+    { label: 'Prompt 1.3: Visual Style DNA', text: `Execute Prompt 1.3: Define Visual System DNA (Palette, Typography, AP Iconography) for ${subject} (${topic}).` },
+    { label: 'Prompt 2.1: Period Script', text: `Execute Prompt 2.1: Create a 45-minute period classroom execution script with exact teacher dialogue, board layout, and guided questions for ${topic}.` },
+    { label: 'Prompt 2.2: 3-Tier Worksheet', text: `Execute Prompt 2.2: Generate 3-tier differentiated practice worksheets (Level 1 Foundation, Level 2 Competency, Level 3 HOTS) for ${topic}.` },
+    { label: 'Prompt 2.3: Games & Exit Check', text: `Execute Prompt 2.3: Create 2 interactive classroom games, 5 daily flashcards, and a 5-minute exit assessment for ${topic}.` },
+    { label: 'Prompt 2.4: Google Flow Prompts', text: `Execute Prompt 2.4: Generate high-resolution image prompts with subject style DNA rules for Google Flow to visualize ${topic}.` }
+  ];
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6 flex flex-col h-[700px]">
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6 flex flex-col h-[750px]">
       <div className="flex items-center justify-between border-b border-slate-100 pb-4">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold">
@@ -1331,7 +1494,7 @@ function AiTeachingCopilotView({ chatMessages, chatInput, setChatInput, onSendMe
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900">AI Teaching System Copilot</h2>
-            <p className="text-xs text-slate-500">Comprehensive Blueprint for SCERT/NCERT • {grade} ({subject})</p>
+            <p className="text-xs text-slate-500">Master Blueprint Pipeline Runner • {grade} ({subject})</p>
           </div>
         </div>
         {uploadedFile && (
@@ -1341,36 +1504,28 @@ function AiTeachingCopilotView({ chatMessages, chatInput, setChatInput, onSendMe
         )}
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-        <button 
-          onClick={() => setChatInput(`Give me a 5E remedial teaching strategy for slow learners in ${grade} for ${topic}.`)}
-          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg shrink-0 border border-slate-200"
-        >
-          💡 Remedial Strategy
-        </button>
-        <button 
-          onClick={() => setChatInput(`Suggest inclusive teaching methods (CWD) for ${topic} in ${subject}.`)}
-          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg shrink-0 border border-slate-200"
-        >
-          ♿ Inclusive Education
-        </button>
-        <button 
-          onClick={() => setChatInput(`Provide Telugu-English bilingual key vocabulary definitions for ${topic}.`)}
-          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg shrink-0 border border-slate-200"
-        >
-          🌐 Bilingual Notes
-        </button>
+      {/* Blueprint Quick Prompt Selector */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 text-xs">
+        {quickPrompts.map((qp, i) => (
+          <button
+            key={i}
+            onClick={() => onSendMessage(qp.text)}
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg shrink-0 border border-slate-200 font-semibold"
+          >
+            ⚡ {qp.label}
+          </button>
+        ))}
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-4 p-4 bg-slate-50/50 rounded-xl border border-slate-200 font-sans">
         {chatMessages.map((msg, idx) => (
           <div key={idx} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[80%] rounded-2xl p-4 text-xs leading-relaxed ${
+            <div className={`max-w-[85%] rounded-2xl p-4 text-xs leading-relaxed ${
               msg.sender === 'user' 
                 ? 'bg-indigo-600 text-white rounded-br-none' 
                 : 'bg-white text-slate-800 border border-slate-200 shadow-sm rounded-bl-none whitespace-pre-wrap'
             }`}>
-              <p className="font-bold mb-1 opacity-75">{msg.sender === 'user' ? 'Teacher' : 'GuruAI Copilot'}</p>
+              <p className="font-bold mb-1 opacity-75">{msg.sender === 'user' ? 'Teacher' : 'GuruAI Blueprint Copilot'}</p>
               {msg.text}
             </div>
           </div>
@@ -1379,7 +1534,7 @@ function AiTeachingCopilotView({ chatMessages, chatInput, setChatInput, onSendMe
           <div className="flex justify-start">
             <div className="bg-white p-3 rounded-2xl border border-slate-200 text-xs text-slate-500 flex items-center space-x-2">
               <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-600" />
-              <span>Analyzing Blueprint & Generating grounded response...</span>
+              <span>Executing Blueprint Master Prompt via Gemini 3 Flash...</span>
             </div>
           </div>
         )}
@@ -1392,11 +1547,11 @@ function AiTeachingCopilotView({ chatMessages, chatInput, setChatInput, onSendMe
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onSendMessage()}
-          placeholder={`Ask AI Teaching Copilot about ${topic} (${grade})...`}
+          placeholder={`Ask AI Copilot or run Prompts 1.1 - 2.4 for ${topic} (${grade})...`}
           className="flex-1 bg-slate-100 text-slate-800 px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-medium"
         />
         <button
-          onClick={onSendMessage}
+          onClick={() => onSendMessage()}
           disabled={isLoading || !chatInput.trim()}
           className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1 shadow transition disabled:opacity-50"
         >
@@ -1436,14 +1591,14 @@ function DownloadHubEngine({ topic, grade, subject, engineData, uploadedFile }) 
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           {[
-            { name: `5E Lesson Plan (${grade})` },
-            { name: 'Student Worksheet & Key' },
-            { name: 'Bloom Quiz & Rubric' },
-            { name: 'Mind Map Diagram' },
-            { name: 'Classroom Poster PDF' },
-            { name: 'Revision Flashcards' },
-            { name: 'Slide Deck (.PPTX)' },
-            { name: 'DIKSHA QR Index' }
+            { name: `45-Min Lesson Script (${grade})` },
+            { name: '3 Strategic Mind Maps' },
+            { name: '3-Tier Practice Worksheets' },
+            { name: '5-Min Exit Diagnostic' },
+            { name: 'Subject Style DNA Rules' },
+            { name: '5 Revision Flashcards' },
+            { name: 'Google Flow Image Prompts' },
+            { name: 'DIKSHA Resource Index' }
           ].map((item, idx) => (
             <div key={idx} className="flex items-center space-x-2 bg-white p-2.5 rounded-lg border border-slate-200 text-xs">
               <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
